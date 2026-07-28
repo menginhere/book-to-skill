@@ -5,13 +5,16 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
+from typing import Final
+
 from book_to_skill.config import PYTHON_DEPENDENCIES, HTML_EXTENSIONS
 
 
 # Ordered groups for the --check preflight report. Each entry describes one
 # format and what it needs. `modules` are optional Python packages (any one is
 # enough unless noted); `system` are external commands resolved via PATH.
-DEPENDENCY_GROUPS = [
+DEPENDENCY_GROUPS: Final[list[dict]] = [
     {
         "label": "PDF (text-heavy)",
         "modules": ["pypdf", "pdfminer"],
@@ -69,11 +72,27 @@ DEPENDENCY_GROUPS = [
 
 
 def python_module_available(module_name: str) -> bool:
+    """Check if a Python module is available for import.
+    
+    Args:
+        module_name: The name of the module to check.
+        
+    Returns:
+        True if the module can be imported, False otherwise.
+    """
     return importlib.util.find_spec(module_name) is not None
 
 
 def missing_python_packages(module_names: list[str]) -> list[str]:
-    missing = []
+    """Get list of missing Python package names.
+    
+    Args:
+        module_names: List of module names to check.
+        
+    Returns:
+        List of corresponding package names that are missing.
+    """
+    missing: list[str] = []
     for module_name in module_names:
         if not python_module_available(module_name):
             missing.append(PYTHON_DEPENDENCIES[module_name])
@@ -81,6 +100,14 @@ def missing_python_packages(module_names: list[str]) -> list[str]:
 
 
 def install_python_packages(packages: list[str]) -> bool:
+    """Install Python packages via pip.
+    
+    Args:
+        packages: List of package names to install.
+        
+    Returns:
+        True if installation succeeded, False otherwise.
+    """
     if not packages:
         return True
 
@@ -100,11 +127,19 @@ def install_python_packages(packages: list[str]) -> bool:
 
 
 def normalize_install_mode(argv: list[str]) -> str:
-    mode = os.environ.get("BOOK_SKILL_INSTALL_MISSING", "ask").lower()
+    """Normalize the install mode from argv or environment.
+    
+    Args:
+        argv: Command-line arguments list.
+        
+    Returns:
+        One of "yes", "no", or "ask".
+    """
+    mode: str = os.environ.get("BOOK_SKILL_INSTALL_MISSING", "ask").lower()
     if "--no-install-missing" in argv:
         return "no"
     if "--install-missing" in argv:
-        idx = argv.index("--install-missing")
+        idx: int = argv.index("--install-missing")
         if idx + 1 < len(argv) and not argv[idx + 1].startswith("--"):
             mode = argv[idx + 1].lower()
         else:
@@ -123,21 +158,29 @@ def offer_dependency_install(
     fallback: str | None,
     install_mode: str,
 ) -> None:
-    packages = missing_python_packages(module_names)
+    """Offer to install missing dependencies for a feature.
+    
+    Args:
+        feature: Description of the feature requiring dependencies.
+        module_names: List of module names needed.
+        fallback: Description of fallback behavior if modules missing.
+        install_mode: One of "yes", "no", or "ask".
+    """
+    packages: list[str] = missing_python_packages(module_names)
     if not packages:
         return
 
-    message = f"{feature} uses {', '.join(packages)} if installed"
+    message: str = f"{feature} uses {', '.join(packages)} if installed"
     if fallback:
         message += f", otherwise {fallback}"
     message += "."
     print(message)
 
-    should_install = False
+    should_install: bool = False
     if install_mode == "yes":
         should_install = True
     elif install_mode == "ask" and sys.stdin.isatty():
-        answer = input("Missing package(s) detected. Do you want to install? y=install, n=fallback: ").strip().lower()
+        answer: str = input("Missing package(s) detected. Do you want to install? y=install, n=fallback: ").strip().lower()
         should_install = answer in {"y", "yes", "install"}
     else:
         if fallback:
@@ -151,7 +194,7 @@ def offer_dependency_install(
         return
 
     if install_python_packages(packages):
-        still_missing = missing_python_packages(module_names)
+        still_missing: list[str] = missing_python_packages(module_names)
         if not still_missing:
             print("Package installation complete.")
             return
@@ -164,6 +207,13 @@ def offer_dependency_install(
 
 
 def prepare_dependencies(ext: str, extraction_mode: str, install_mode: str) -> None:
+    """Prepare dependencies for extracting a specific file extension.
+    
+    Args:
+        ext: File extension (e.g., ".pdf", ".epub").
+        extraction_mode: Either "technical" or "text".
+        install_mode: One of "yes", "no", or "ask".
+    """
     if ext == ".pdf" and extraction_mode == "technical":
         offer_dependency_install(
             feature="Technical PDF extraction",
@@ -217,8 +267,9 @@ def run_dependency_check() -> int:
     """Scan every optional dependency across all formats and print a status
     report plus the exact command to install whatever is missing.
 
-    Returns a process exit code: 0 always (a missing optional dep is not an
-    error — most formats degrade to a fallback). Intended for `extract.py --check`.
+    Returns:
+        Process exit code: 0 always (a missing optional dep is not an
+        error — most formats degrade to a fallback). Intended for `extract.py --check`.
     """
     print("book-to-skill — dependency check\n")
 
@@ -228,20 +279,20 @@ def run_dependency_check() -> int:
     for group in DEPENDENCY_GROUPS:
         print(f"  {group['label']}")
 
-        present_modules = [m for m in group["modules"] if python_module_available(m)]
-        absent_modules = [m for m in group["modules"] if not python_module_available(m)]
-        system_present = [c for c, _, _ in group["system"] if shutil.which(c)]
-        system_absent = [c for c, _, _ in group["system"] if not shutil.which(c)]
+        present_modules: list[str] = [m for m in group["modules"] if python_module_available(m)]
+        absent_modules: list[str] = [m for m in group["modules"] if not python_module_available(m)]
+        system_present: list[str] = [c for c, _, _ in group["system"] if shutil.which(c)]
+        system_absent: list[str] = [c for c, _, _ in group["system"] if not shutil.which(c)]
 
         for module_name in group["modules"]:
-            pip_name = PYTHON_DEPENDENCIES.get(module_name, module_name)
-            ok = module_name in present_modules
+            pip_name: str = PYTHON_DEPENDENCIES.get(module_name, module_name)
+            ok: bool = module_name in present_modules
             print(f"      {'✓' if ok else '✗'} python: {pip_name}")
             if not ok:
                 missing_pip_packages.append(pip_name)
 
         for cmd, pretty, hint in group["system"]:
-            ok = cmd in system_present
+            ok: bool = cmd in system_present
             print(f"      {'✓' if ok else '✗'} system: {cmd} ({pretty})")
             if not ok:
                 missing_system.append((pretty, hint))
@@ -251,6 +302,7 @@ def run_dependency_check() -> int:
         #  - any_of_modules: at least one module present
         #  - otherwise: every listed module present
         #  - system tools that aren't alternatives are always required
+        satisfied: bool
         if group.get("any_tool_suffices"):
             satisfied = bool(present_modules) or bool(system_present)
         else:
@@ -262,7 +314,7 @@ def run_dependency_check() -> int:
                 satisfied = False
 
         if satisfied:
-            status = "ready"
+            status: str = "ready"
         elif group.get("required"):
             status = "MISSING — required, no fallback"
         else:
