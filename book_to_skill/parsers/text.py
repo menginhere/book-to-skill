@@ -1,10 +1,13 @@
 from __future__ import annotations
+
+import re
 import sys
 from pathlib import Path
+from typing import Final
 
 # Byte-order marks, longest first: the UTF-32 LE BOM ("ff fe 00 00") starts with
 # the UTF-16 LE BOM ("ff fe"), so UTF-32 must be checked before UTF-16.
-_BOMS = (
+_BOMS: Final[tuple[tuple[bytes, str], ...]] = (
     (b"\xef\xbb\xbf", "utf-8-sig"),
     (b"\xff\xfe\x00\x00", "utf-32"),
     (b"\x00\x00\xfe\xff", "utf-32"),
@@ -14,6 +17,14 @@ _BOMS = (
 
 
 def read_text_file(path: str) -> str | None:
+    """Read a text file with automatic encoding detection.
+    
+    Args:
+        path: Path to the text file.
+        
+    Returns:
+        The decoded text content, or None if reading failed.
+    """
     try:
         data = Path(path).read_bytes()
     except Exception as e:
